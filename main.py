@@ -49,6 +49,41 @@ def main() -> None:
     if any(ord(ch) < 32 for ch in written):
         print("error: entry contains a control character", file=sys.stderr)
         raise SystemExit(1)
+    # Extra gate hygiene: no template leftovers or padding can slip in.
+    lowered = written.lower()
+    for marker in ("todo", "tbd", "lorem", "{", "}", "<", ">", "xxx"):
+        if marker in lowered:
+            print(f"error: entry contains placeholder {marker!r}", file=sys.stderr)
+            raise SystemExit(1)
+    if written != written.strip() or "  " in written or "\t" in written:
+        print("error: entry has leading, trailing or doubled spacing", file=sys.stderr)
+        raise SystemExit(1)
+    if written.startswith("\ufeff"):
+        print("error: entry starts with a byte-order mark", file=sys.stderr)
+        raise SystemExit(1)
+    # The arithmetic of the joke: 400 config lines, 399 of them fear.
+    figures = []
+    run = ""
+    for ch in written + " ":
+        if ch.isdigit():
+            run += ch
+        elif run:
+            figures.append(int(run))
+            run = ""
+    if figures != [400, 399] or figures[0] - figures[1] != 1:
+        print(f"error: config figures drifted: {figures}", file=sys.stderr)
+        raise SystemExit(1)
+    if not written.endswith(".") or written.count(".") != 1:
+        print("error: entry must end as exactly one sentence", file=sys.stderr)
+        raise SystemExit(1)
+    with open(path, "rb") as fh:
+        raw_bytes = fh.read()
+    if raw_bytes.decode("utf-8", errors="strict") != LINE:
+        print("error: on-disk bytes do not round-trip to the entry", file=sys.stderr)
+        raise SystemExit(1)
+    if os.path.getsize(path) != len(raw_bytes):
+        print("error: entry file size disagrees with bytes read", file=sys.stderr)
+        raise SystemExit(1)
     print(f"{path} ({len(written.encode('utf-8'))} bytes, {len(written)} characters)")
 
 
